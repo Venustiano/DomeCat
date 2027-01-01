@@ -36,6 +36,7 @@ class downloadThread(QtCore.QThread):
         self.filename = filename
         self.catalogue = catalogue
         self.dataset = dataset
+        self.failed_job = None
         # self.cat = qcatalogues()
         
     def run(self):
@@ -54,18 +55,8 @@ class downloadThread(QtCore.QThread):
                     # fetch the data
                     cats.fetch_sdss_table(self.filename,tablename)
                 else:
-                    msg = QMessageBox()
-                    msg.setIcon(QMessageBox.Critical)
-
-                    msg.setText("Job failed")
-                    # msg.setInformativeText("This is additional information")
-                    msg.setWindowTitle("Something went wrong!")
-                    msg.setDetailedText(json.dumps(job,default = self.myconverter, indent=4))
-                    msg.setStandardButtons(QMessageBox.Ok)
-                    # msg.buttonClicked.connect(msgbtn)
-	            # retval = msg.exec_()
-                    # print "value of pressed message box button:", retval
-                    return
+                    # Let the GUI thread report the failure once the download ends.
+                    self.failed_job = job
         else:
             print("Downloading data from {} \
             and saving into {} ".format(self.catalogue, self.filename))
@@ -99,8 +90,17 @@ class loadingScreen(QDialog):
 
     def stopAnimation(self):
         self.movie.stop()
-        # https://stackoverflow.com/questions/28706651/pyqt-qdialog-returning-a-value-and-closing-from-dialog
-        # self.close()
+        job = self.thread.failed_job
+        if job is not None:
+            msg = QMessageBox(self)
+            msg.setIcon(QMessageBox.Critical)
+            msg.setWindowTitle("SDSS job failed")
+            msg.setTextFormat(Qt.PlainText)
+            msg.setText(job.get("Message") or "The SDSS job did not finish.")
+            msg.setDetailedText(json.dumps(job, default=str, indent=4))
+            msg.exec_()
+            self.reject()
+            return
         self.accept()
 
 class signIn(QDialog):
@@ -1518,7 +1518,8 @@ class AppWindow(QMainWindow):
         self.empty_keyq()
         
 
-app = QApplication(sys.argv)
-w = AppWindow()
-w.show()
-sys.exit(app.exec_())
+if __name__ == "__main__":
+    app = QApplication(sys.argv)
+    w = AppWindow()
+    w.show()
+    sys.exit(app.exec_())
