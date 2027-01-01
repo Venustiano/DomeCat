@@ -128,12 +128,22 @@ class qcatalogues(object):
         print('Message: ', jobDescription['Message'])
         print('Created_Table: ', jobDescription['Created_Table'])
         print('Rows: ', jobDescription['Rows'])
-        wait = pd.to_datetime(jobDescription['TimeStart']) - pd.to_datetime(jobDescription['TimeSubmit'])
-        duration = pd.to_datetime(jobDescription['TimeEnd']) - pd.to_datetime(jobDescription['TimeStart'])
-        print('Wait time: ',wait.seconds,' seconds')
-        print('Query duration: ',duration.seconds, 'seconds')
-        jobDescription["wait_time"] = wait.seconds
-        jobDescription["Query_duration"] = duration.seconds 
+
+        # A failed job may never have started. Keep any interval we do know.
+        def elapsed_seconds(start, end):
+            if pd.isna(start) or pd.isna(end):
+                return None
+            return int((end - start).total_seconds())
+
+        submitted = pd.to_datetime(jobDescription.get("TimeSubmit"), errors="coerce", utc=True)
+        started = pd.to_datetime(jobDescription.get("TimeStart"), errors="coerce", utc=True)
+        ended = pd.to_datetime(jobDescription.get("TimeEnd"), errors="coerce", utc=True)
+        wait = elapsed_seconds(submitted, started)
+        duration = elapsed_seconds(started, ended)
+        print("Wait time:", "unavailable" if wait is None else f"{wait} seconds")
+        print("Query duration:", "unavailable" if duration is None else f"{duration} seconds")
+        jobDescription["wait_time"] = wait
+        jobDescription["Query_duration"] = duration
         return jobDescription
         
 
